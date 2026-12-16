@@ -1,0 +1,11 @@
+1001|2026-04-14 09:00|Mira Webb|Imani Reed|Cardiology
+1002|2026-04-14 10:30|Leo Hart|Elias Park|Neurology
+1003|2026-04-15 08:30|Nora Lin|Rosa Vale|Family Medicine
+1004|2026-04-16 11:00|Mira Webb|Rosa Vale|Family Medicine
+1005|2026-04-16 13:15|Theo Bell|Imani Reed|Cardiology
+1006|2026-04-20 14:00|Leo Hart|Elias Park|Neurology
+1007|2026-04-21 09:00|Mira Webb|Imani Reed|Cardiology
+101|Mira Webb|3
+102|Leo Hart|2
+2026-04-14 09:00|Mira Webb|Imani Reed|Cardiology
+2026-04-14 10:30|Leo Hart|Elias Park|Neurology
