@@ -1,0 +1,52 @@
+name: Verify SQL Server examples
+on: workflow_dispatch
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Run the four scripts against a fresh SQL Server 2022 database
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          export MSSQL_SA_PASSWORD="Db7!$(openssl rand -hex 24)"
+          echo "::add-mask::$MSSQL_SA_PASSWORD"
+          export SQLCMDPASSWORD="$MSSQL_SA_PASSWORD"
+          docker run --detach --name portfolio-sql \
+            --env ACCEPT_EULA=Y --env MSSQL_PID=Developer --env MSSQL_SA_PASSWORD \
+            --volume "$GITHUB_WORKSPACE:/project:ro" \
+            mcr.microsoft.com/mssql/server:2022-latest > /dev/null
+          trap 'docker rm --force portfolio-sql > /dev/null' EXIT
+
+          sqlcmd() {
+            docker exec --env SQLCMDPASSWORD portfolio-sql \
+              /opt/mssql-tools18/bin/sqlcmd -S localhost -U sa -C -b "$@"
+          }
+
+          for attempt in {1..60}; do
+            if sqlcmd -l 2 -Q 'SELECT 1' > /dev/null 2>&1; then break; fi
+            sleep 2
+          done
+          sqlcmd -Q 'SELECT @@VERSION;'
+          sqlcmd -Q 'CREATE DATABASE HospitalPortfolio;'
+
+          for script in 01_schema.sql 02_sample_data.sql 03_views.sql; do
+            echo "Running $script"
+            sqlcmd -d HospitalPortfolio -i "/project/$script"
+          done
+
+          echo 'Running 04_example_queries.sql and checking every result row'
+          sqlcmd -d HospitalPortfolio -W -h -1 -s '|' -i /project/04_example_queries.sql \
+            | sed -E 's/\r$//; s/^ +//; s/ +$//; s/ *\| */|/g; /^$/d' \
+            > "$RUNNER_TEMP/actual.txt"
+          diff -u expected-results.txt "$RUNNER_TEMP/actual.txt"
+          cat "$RUNNER_TEMP/actual.txt"
