@@ -1,0 +1,8 @@
+.env*
+*.bak
+*.mdf
+*.ldf
+*.trn
+*.bacpac
+*.user
+.DS_Store
