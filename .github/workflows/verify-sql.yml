@@ -1,5 +1,5 @@
 name: Verify SQL Server examples
-on: workflow_dispatch
+on: [push, pull_request, workflow_dispatch]
 
 permissions:
   contents: read
@@ -13,7 +13,7 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Run the four scripts against a fresh SQL Server 2022 database
+      - name: Check queries and booking constraints against a fresh SQL Server 2022 database
         shell: bash
         run: |
           set -euo pipefail
@@ -29,7 +29,7 @@ jobs:
 
           sqlcmd() {
             docker exec --env SQLCMDPASSWORD portfolio-sql \
-              /opt/mssql-tools18/bin/sqlcmd -S localhost -U sa -C -b "$@"
+              /opt/mssql-tools18/bin/sqlcmd -S localhost -U sa -C -I -b "$@"
           }
 
           for attempt in {1..60}; do
@@ -39,7 +39,7 @@ jobs:
           sqlcmd -Q 'SELECT @@VERSION;'
           sqlcmd -Q 'CREATE DATABASE HospitalPortfolio;'
 
-          for script in 01_schema.sql 02_sample_data.sql 03_views.sql; do
+          for script in 01_schema.sql 02_sample_data.sql 03_views.sql 05_book_appointment.sql; do
             echo "Running $script"
             sqlcmd -d HospitalPortfolio -i "/project/$script"
           done
@@ -50,3 +50,4 @@ jobs:
             > "$RUNNER_TEMP/actual.txt"
           diff -u expected-results.txt "$RUNNER_TEMP/actual.txt"
           cat "$RUNNER_TEMP/actual.txt"
+          sqlcmd -d HospitalPortfolio -i /project/tests/constraints.sql

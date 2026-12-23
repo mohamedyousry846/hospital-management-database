@@ -1,4 +1,4 @@
--- Portfolio view. Each result row describes one appointment.
+-- Portfolio view. Each result row describes one active booking.
 CREATE OR ALTER VIEW dbo.AppointmentDetails
 AS
 SELECT
@@ -13,4 +13,5 @@ SELECT
 FROM dbo.Appointment AS a
 JOIN dbo.Patient AS p ON p.PatientID = a.PatientID
 JOIN dbo.Doctor AS d ON d.DoctorID = a.DoctorID
-JOIN dbo.Department AS dep ON dep.DepartmentID = d.DepartmentID;
+JOIN dbo.Department AS dep ON dep.DepartmentID = d.DepartmentID
+WHERE a.CancelledAt IS NULL;

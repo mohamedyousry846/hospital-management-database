@@ -1,19 +1,20 @@
-# Hospital Management Database
+# Hospital appointment scheduling in SQL Server
 
-Our team designed a Microsoft SQL Server database for patients, doctors, departments, and appointments. This repository is a **portfolio reconstruction of the original team project**. The T-SQL scripts, fictional records, and worked examples were created for this edition from the team's project description.
+A receptionist needs to reuse a cancelled slot without erasing its history. A department lead needs to count bookings without counting the same patient twice. This small database demonstrates both tasks with **Microsoft SQL Server**, T-SQL and fictional data.
 
-To review the SQL, start with the [table definitions](01_schema.sql) and the [three example queries](04_example_queries.sql). The examples build a full schedule, find patients with repeat visits, and use a view to list one day's appointments.
+[Schema](01_schema.sql) · [Scheduling view](03_views.sql) · [Booking procedure](05_book_appointment.sql) · [Test cases](tests/constraints.sql)
 
-## Database design
+## Scope and contribution
 
-Each appointment connects one patient to one doctor at one start time. Each doctor belongs to one department, so the schedule obtains the department through the doctor. Patients can register before they book a visit.
+I helped design the patient, doctor, department and appointment relationships in a university team project. We used joins, subqueries and views to answer scheduling questions. This repository reconstructs the project. Its sample records, cancellation history, fixed slots, booking procedure and automated checks are portfolio additions. No real patient records are included.
+
+## Data model
 
 ```mermaid
 erDiagram
     Department ||--o{ Doctor : includes
     Doctor ||--o{ Appointment : handles
     Patient ||--o{ Appointment : books
-
     Department {
         int DepartmentID PK
         nvarchar DepartmentName UK
@@ -34,47 +35,58 @@ erDiagram
         int PatientID FK
         int DoctorID FK
         datetime2 StartsAt
+        datetime2 CancelledAt "nullable"
     }
 ```
 
-**First Normal Form (1NF).** Each column holds one value per row. Mira Webb has three appointments, so the sample contains three appointment rows (1001, 1004, and 1007). Each references patient 101 and stores its own doctor and start time. Mira's name is stored once in `Patient`.
+The design keeps names with the people they describe, one department per doctor and one booking per appointment. These dependencies avoid repeating department names or patient details in the booking table. Each relationship is mandatory on the child side. A patient may have no appointments.
 
-Two composite uniqueness constraints enforce the scheduling rule. A doctor can have only one appointment at a given start time, and the same rule applies to a patient.
+An active row has a null `CancelledAt`. Two filtered unique indexes protect **(DoctorID, StartsAt)** and **(PatientID, StartsAt)** for active rows only. A 15-minute grid and fixed 15-minute visits make different slot starts disjoint. A cancellation must be at or before the scheduled start. The model assumes a single local clock.
 
-## Run in SQL Server Management Studio
+## Set up a fresh database
 
-1. Download the repository using **Code → Download ZIP** and extract it, or clone it with Git.
-2. In SSMS, connect to a SQL Server Database Engine instance (SQL Server 2016 SP1 or later). In Object Explorer, right-click **Databases → New Database**, enter `HospitalPortfolio`, and select **OK**. Start with an empty database.
-3. Open each file below using **File → Open → File**. In **each** query tab, select `HospitalPortfolio` from the database dropdown, then press **F5** to execute the entire file. Wait for each script to finish before starting the next one.
+Use an empty, disposable database on SQL Server 2022 and SQL Server Management Studio. Connect, create a database named `HospitalPortfolio`, and select it for each query window. Execute the following files individually, in order. The schema is a fresh installation and does not migrate an earlier version.
 
-| Order | Script | What to look for |
-| --- | --- | --- |
-| 1 | [01_schema.sql](01_schema.sql) | Four tables with primary keys, foreign keys, and scheduling constraints |
-| 2 | [02_sample_data.sql](02_sample_data.sql) | Three departments, three doctors, five patients, and seven appointments |
-| 3 | [03_views.sql](03_views.sql) | `dbo.AppointmentDetails`, a reusable view with one row per appointment |
-| 4 | [04_example_queries.sql](04_example_queries.sql) | Three result grids with seven, two, and two rows respectively |
+| File | Purpose |
+|---|---|
+| [01_schema.sql](01_schema.sql) | Create four tables, the booking-number sequence and indexes |
+| [02_sample_data.sql](02_sample_data.sql) | Load four departments, five doctors, seven patients and twelve bookings |
+| [03_views.sql](03_views.sql) | Expose the active schedule, including IDs for people with identical names |
+| [04_example_queries.sql](04_example_queries.sql) | Produce five result sets in deterministic order |
+| [05_book_appointment.sql](05_book_appointment.sql) | Create the booking procedure |
+| [tests/constraints.sql](tests/constraints.sql) | Exercise collisions, invalid writes, rebooking and adjacent slots on the untouched fixture |
 
-Run scripts 1 and 2 once per fresh database. You can rerun the view definition and example queries as you explore.
+Run the first two files once. Scripts that create or alter the view and procedure must each start a new batch. Use the standard ANSI session settings shown in the schema. The [GitHub Actions workflow](.github/workflows/verify-sql.yml) starts a disposable SQL Server 2022 instance, compares every output line and runs the native tests.
 
-## The April 14 schedule
+## Try a booking
 
-The view supplies the names and department, so this query only needs to select the day and sort the visits.
+The procedure returns the generated appointment ID. It attempts one insert so two callers cannot both pass a separate availability check. A doctor or patient collision raises application error `51001`. Other database errors are rethrown.
 
 ```sql
-SELECT
-    CONVERT(char(16), v.StartsAt, 120) AS StartTime,
-    v.PatientName,
-    v.DoctorName,
-    v.DepartmentName
-FROM dbo.AppointmentDetails AS v
-WHERE v.StartsAt >= '2026-04-14T00:00:00'
-  AND v.StartsAt <  '2026-04-15T00:00:00'
-ORDER BY v.StartsAt, v.AppointmentID;
+BEGIN TRANSACTION;
+EXEC dbo.BookAppointment
+    @PatientID = 105, @DoctorID = 11, @StartsAt = '2026-04-14T09:15:00';
+SELECT * FROM dbo.AppointmentDetails WHERE PatientID = 105;
+ROLLBACK TRANSACTION;
 ```
 
-| StartTime | PatientName | DoctorName | DepartmentName |
-| --- | --- | --- | --- |
-| 2026-04-14 09:00 | Mira Webb | Imani Reed | Cardiology |
-| 2026-04-14 10:30 | Leo Hart | Elias Park | Neurology |
+The example leaves no booking behind. SQL Server sequences can still advance after a rollback. A booking number is an identifier, not a row count.
 
-Across the full schedule, the repeat-visit subquery returns Mira Webb (three appointments) and Leo Hart (two). The [expected output](expected-results.txt) lists all three result sets in execution order.
+## Read the sample results
+
+[Five queries](04_example_queries.sql) return 10 active visits, three repeat patients, two April 14 appointments, four department rows and one status summary. [Expected results](expected-results.txt) contains 20 rows. These totals were cross-checked against the fixture using an equivalent SQLite query set. Native SQL Server verification runs in the workflow.
+
+| April department | Active bookings | Distinct patients |
+|---|---:|---:|
+| Cardiology | 5 | 4 |
+| Neurology | 2 | 1 |
+| Family Medicine | 3 | 3 |
+| Dermatology | 0 | 0 |
+
+Two records share the name Mira Webb. Grouping by ID keeps their histories separate. The April query applies a half-open date range and counts bookings before joining the totals to all departments. A left join keeps Dermatology in the report, and COALESCE displays zero for its missing totals.
+
+## Performance and limits
+
+The active schedule index starts with time and includes the IDs used for joins. Examine actual execution plans and logical reads with larger synthetic data before claiming a speedup. More indexes add write cost.
+
+This teaching database has no patient authentication, clinical records or time-zone rules. A doctor changing departments would also change historical reporting. Effective-dated assignments and interval conflict handling would be needed for department transfers and variable-length visits.
