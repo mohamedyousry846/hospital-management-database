@@ -1,6 +1,8 @@
 # Hospital appointment scheduling in SQL Server
 
-A receptionist needs to reuse a cancelled slot without erasing its history. A department lead needs to count bookings without counting the same patient twice. This small database demonstrates both tasks with **Microsoft SQL Server**, T-SQL and fictional data.
+In the April example, Cardiology has five active bookings for four patients. One patient booked twice. The report therefore counts bookings and distinct patient IDs separately.
+
+This SQL Server reconstruction uses fictional records. It also shows how to reuse a cancelled slot while retaining the original booking.
 
 [Schema](01_schema.sql) · [Scheduling view](03_views.sql) · [Booking procedure](05_book_appointment.sql) · [Test cases](tests/constraints.sql)
 
@@ -41,7 +43,7 @@ erDiagram
 
 The design keeps names with the people they describe, one department per doctor and one booking per appointment. These dependencies avoid repeating department names or patient details in the booking table. Each relationship is mandatory on the child side. A patient may have no appointments.
 
-An active row has a null `CancelledAt`. Two filtered unique indexes protect **(DoctorID, StartsAt)** and **(PatientID, StartsAt)** for active rows only. A 15-minute grid and fixed 15-minute visits make different slot starts disjoint. A cancellation must be at or before the scheduled start. The model assumes a single local clock.
+An active row has a null `CancelledAt`. Two filtered unique indexes protect **(DoctorID, StartsAt)** and **(PatientID, StartsAt)** for active rows only. A 15-minute grid and fixed 15-minute appointments make different slot starts disjoint. A cancellation must be at or before the scheduled start. The model assumes a single local clock.
 
 ## Set up a fresh database
 
@@ -70,11 +72,11 @@ SELECT * FROM dbo.AppointmentDetails WHERE PatientID = 105;
 ROLLBACK TRANSACTION;
 ```
 
-The example leaves no booking behind. SQL Server sequences can still advance after a rollback. A booking number is an identifier, not a row count.
+The rollback removes the example booking. SQL Server can still advance the sequence, so gaps in booking numbers tell us little about the number of records.
 
 ## Read the sample results
 
-[Five queries](04_example_queries.sql) return 10 active visits, three repeat patients, two April 14 appointments, four department rows and one status summary. [Expected results](expected-results.txt) contains 20 rows. These totals were cross-checked against the fixture using an equivalent SQLite query set. Native SQL Server verification runs in the workflow.
+[Five queries](04_example_queries.sql) return 10 active bookings, three patients with multiple bookings, two April 14 appointments, four department rows and one status summary. [Expected results](expected-results.txt) contains 20 rows. These totals were cross-checked against the fixture using an equivalent SQLite query set. Native SQL Server verification runs in the workflow.
 
 | April department | Active bookings | Distinct patients |
 |---|---:|---:|
@@ -83,10 +85,12 @@ The example leaves no booking behind. SQL Server sequences can still advance aft
 | Family Medicine | 3 | 3 |
 | Dermatology | 0 | 0 |
 
-Two records share the name Mira Webb. Grouping by ID keeps their histories separate. The April query applies a half-open date range and counts bookings before joining the totals to all departments. A left join keeps Dermatology in the report, and COALESCE displays zero for its missing totals.
+In Cardiology, patient `101` has bookings `1001` and `1007`. Patient `106` has booking `1008` and shares the same name as patient `101`. Counting rows would count one patient twice. Counting distinct names would merge two people. The query uses `COUNT(DISTINCT PatientID)`. An active booking says nothing about whether the patient attended.
+
+The April query applies a half-open date range and counts bookings before joining the totals to all departments. A left join keeps Dermatology in the report, and COALESCE displays zero for its missing totals.
 
 ## Performance and limits
 
 The active schedule index starts with time and includes the IDs used for joins. Examine actual execution plans and logical reads with larger synthetic data before claiming a speedup. More indexes add write cost.
 
-This teaching database has no patient authentication, clinical records or time-zone rules. A doctor changing departments would also change historical reporting. Effective-dated assignments and interval conflict handling would be needed for department transfers and variable-length visits.
+This teaching database has no patient authentication, clinical records or time-zone rules. A doctor changing departments would also change historical reporting. Effective-dated assignments and interval conflict handling would be needed for department transfers and variable-length appointments.

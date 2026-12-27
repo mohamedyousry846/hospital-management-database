@@ -19,7 +19,7 @@ JOIN (
 ) AS visits ON visits.PatientID = p.PatientID
 ORDER BY visits.AppointmentCount DESC, p.PatientID;
 
--- 3. A half-open range keeps the column searchable and excludes tomorrow.
+-- 3. Include all of 14 April and exclude midnight at the start of 15 April.
 SELECT CONVERT(char(16), StartsAt, 120) AS StartTime,
        PatientName, DoctorName, DepartmentName
 FROM dbo.AppointmentDetails
@@ -27,7 +27,7 @@ WHERE StartsAt >= '2026-04-14T00:00:00'
   AND StartsAt <  '2026-04-15T00:00:00'
 ORDER BY StartsAt, AppointmentID;
 
--- 4. Count only real visits before joining to departments with no active visits.
+-- 4. Count active bookings and distinct patient IDs before adding empty departments.
 WITH AprilVisits AS (
     SELECT DepartmentID, COUNT(*) AS Bookings, COUNT(DISTINCT PatientID) AS UniquePatients
     FROM dbo.AppointmentDetails
